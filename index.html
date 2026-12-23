@@ -5,13 +5,64 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>滅火器月檢</title>
 
-  <!-- 手機桌面捷徑與高解析度滅火器圖示 -->
+  <!-- 全螢幕 App 模式與主題色 -->
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="滅火器月檢">
   <meta name="theme-color" content="#d93025">
-  <link rel="icon" type="image/png" sizes="512x512" href="https://raw.githubusercontent.com/googlefonts/noto-emoji/main/png/512/emoji_u1f9ef.png">
-  <link rel="apple-touch-icon" sizes="512x512" href="https://raw.githubusercontent.com/googlefonts/noto-emoji/main/png/512/emoji_u1f9ef.png">
+
+  <!-- 動態寫入本機產生的 PNG 圖示，確保 100% 顯示滅火器 -->
+  <link id="app-icon" rel="icon" type="image/png">
+  <link id="app-apple-icon" rel="apple-touch-icon">
+  <link id="app-manifest" rel="manifest">
+
+  <script>
+    // 頁面載入前立即用 Canvas 畫出 192x192 滅火器 PNG 圖示（零外部連線失敗風險）
+    (function generateAppIcon() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 192;
+      canvas.height = 192;
+      const ctx = canvas.getContext('2d');
+
+      // 紅底漸層背景
+      const grad = ctx.createLinearGradient(0, 0, 192, 192);
+      grad.addColorStop(0, '#ea4335');
+      grad.addColorStop(1, '#b31412');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 192, 192);
+
+      // 中央白色圓底襯托滅火器
+      ctx.beginPath();
+      ctx.arc(96, 96, 74, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+
+      // 繪製滅火器圖案
+      ctx.font = '106px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('🧯', 96, 102);
+
+      const pngDataUrl = canvas.toDataURL('image/png');
+      document.getElementById('app-icon').href = pngDataUrl;
+      document.getElementById('app-apple-icon').href = pngDataUrl;
+
+      // 動態綁定 Web App Manifest（Android Chrome 加到主畫面專用）
+      const manifest = {
+        name: '滅火器月檢',
+        short_name: '滅火器月檢',
+        start_url: location.href,
+        display: 'standalone',
+        background_color: '#f4f6f9',
+        theme_color: '#d93025',
+        icons: [
+          { src: pngDataUrl, sizes: '192x192', type: 'image/png', purpose: 'any maskable' }
+        ]
+      };
+      const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+      document.getElementById('app-manifest').href = URL.createObjectURL(manifestBlob);
+    })();
+  </script>
 
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
@@ -335,7 +386,6 @@
   <div id="toast" class="toast"></div>
 
   <script>
-    // 已填入你的 Google Apps Script API 網址
     const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbwjB_PHVQ9-5lggaewxHA0z4Fi0tsNNt1obhjzFyTra2wId45H6ng53LdxwF2XUW7kCxQ/exec';
 
     let masterMap = {};
@@ -374,7 +424,6 @@
       if (tab !== 'scan' && isScanning) stopScanner();
     }
 
-    // ================= API 連線 =================
     async function loadData() {
       try {
         const resp = await fetch(GAS_API_URL);
@@ -407,7 +456,6 @@
       return await resp.json();
     }
 
-    // ================= 掃碼控制 =================
     function startScanner() {
       if (isScanning) return;
       html5QrCode = new Html5Qrcode("reader");
@@ -453,7 +501,6 @@
       openInspectModal(masterMap[id.toUpperCase()]);
     }
 
-    // ================= 巡檢確認視窗 =================
     function openInspectModal(item) {
       isModalOpen = true;
       currentItem = item;
@@ -536,7 +583,6 @@
       `).join('');
     }
 
-    // ================= 產生與列印 QR 碼 =================
     function generateQuickBatch() {
       const prefix = document.getElementById('quickPrefix').value.trim() || 'MIC-';
       const start = parseInt(document.getElementById('quickStart').value, 10) || 1;
