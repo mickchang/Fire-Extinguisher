@@ -5,64 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>滅火器月檢</title>
 
-  <!-- 全螢幕 App 模式與主題色 -->
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="滅火器月檢">
   <meta name="theme-color" content="#d93025">
 
-  <!-- 動態寫入本機產生的 PNG 圖示，確保 100% 顯示滅火器 -->
-  <link id="app-icon" rel="icon" type="image/png">
-  <link id="app-apple-icon" rel="apple-touch-icon">
-  <link id="app-manifest" rel="manifest">
-
-  <script>
-    // 頁面載入前立即用 Canvas 畫出 192x192 滅火器 PNG 圖示（零外部連線失敗風險）
-    (function generateAppIcon() {
-      const canvas = document.createElement('canvas');
-      canvas.width = 192;
-      canvas.height = 192;
-      const ctx = canvas.getContext('2d');
-
-      // 紅底漸層背景
-      const grad = ctx.createLinearGradient(0, 0, 192, 192);
-      grad.addColorStop(0, '#ea4335');
-      grad.addColorStop(1, '#b31412');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, 192, 192);
-
-      // 中央白色圓底襯托滅火器
-      ctx.beginPath();
-      ctx.arc(96, 96, 74, 0, Math.PI * 2);
-      ctx.fillStyle = '#ffffff';
-      ctx.fill();
-
-      // 繪製滅火器圖案
-      ctx.font = '106px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('🧯', 96, 102);
-
-      const pngDataUrl = canvas.toDataURL('image/png');
-      document.getElementById('app-icon').href = pngDataUrl;
-      document.getElementById('app-apple-icon').href = pngDataUrl;
-
-      // 動態綁定 Web App Manifest（Android Chrome 加到主畫面專用）
-      const manifest = {
-        name: '滅火器月檢',
-        short_name: '滅火器月檢',
-        start_url: location.href,
-        display: 'standalone',
-        background_color: '#f4f6f9',
-        theme_color: '#d93025',
-        icons: [
-          { src: pngDataUrl, sizes: '192x192', type: 'image/png', purpose: 'any maskable' }
-        ]
-      };
-      const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
-      document.getElementById('app-manifest').href = URL.createObjectURL(manifestBlob);
-    })();
-  </script>
+  <!-- 靜態檔案綁定：Android Chrome 與 iOS 皆可直接讀取 -->
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <link rel="apple-touch-icon" href="./icon.svg">
 
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
@@ -154,7 +105,6 @@
     .badge-ok { background: #e6f4ea; color: #137333; }
     .badge-warn { background: #fce8e6; color: #c5221f; }
 
-    /* 彈出月檢視窗 */
     .modal-overlay {
       display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6);
       z-index: 100; align-items: center; justify-content: center; padding: 14px;
@@ -177,7 +127,6 @@
     .status-opt.selected { border-color: var(--success); background: #e6f4ea; color: #137333; }
     .status-opt.selected.abnormal { border-color: var(--primary); background: #fce8e6; color: #c5221f; }
 
-    /* QR Code 貼紙排版網格 */
     .qr-grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
@@ -442,8 +391,8 @@
         document.getElementById('manualSelect').innerHTML = optHtml;
         document.getElementById('reprintSelect').innerHTML = optHtml;
       } catch (err) {
-        document.getElementById('totalBadge').innerText = '載入失敗';
-        alert('讀取試算表資料失敗：' + err.message);
+        document.getElementById('totalBadge').innerText = '連線失敗';
+        console.error(err);
       }
     }
 
@@ -456,17 +405,28 @@
       return await resp.json();
     }
 
-    function startScanner() {
+    async function startScanner() {
       if (isScanning) return;
-      html5QrCode = new Html5Qrcode("reader");
-      const config = { fps: 10, qrbox: { width: 230, height: 230 } };
-      html5QrCode.start({ facingMode: "environment" }, config, onScanSuccess)
-        .then(() => {
-          isScanning = true;
-          document.getElementById('btnStartScan').classList.add('hidden');
-          document.getElementById('btnStopScan').classList.remove('hidden');
-        })
-        .catch(err => alert('無法開啟相機，請確認已允許 Chrome 使用相機權限：' + err));
+      try {
+        if (!html5QrCode) {
+          html5QrCode = new Html5Qrcode("reader");
+        }
+        const config = { fps: 10, qrbox: { width: 230, height: 230 } };
+        try {
+          await html5QrCode.start({ facingMode: "environment" }, config, onScanSuccess);
+        } catch (e1) {
+          // 備援：改讀相機清單抓取後鏡頭（相容多鏡頭 Android 手機）
+          const cameras = await Html5Qrcode.getCameras();
+          if (!cameras || cameras.length === 0) throw e1;
+          const backCam = cameras.find(c => /back|rear|環境|後/i.test(c.label)) || cameras[cameras.length - 1];
+          await html5QrCode.start(backCam.id, config, onScanSuccess);
+        }
+        isScanning = true;
+        document.getElementById('btnStartScan').classList.add('hidden');
+        document.getElementById('btnStopScan').classList.remove('hidden');
+      } catch (err) {
+        alert('相機開啟失敗：\n' + err + '\n\n請點 Chrome 網址列左邊的設定圖示 → 權限 → 確認「相機」已開啟後重整頁面。');
+      }
     }
 
     function stopScanner() {
