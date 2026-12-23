@@ -5,39 +5,646 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>滅火器月檢</title>
 
-  <!-- 設定為全螢幕 App 模式與主題色 -->
+  <!-- 手機桌面捷徑與高解析度滅火器圖示 -->
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="滅火器月檢">
   <meta name="theme-color" content="#d93025">
-
-  <!-- 高解析度滅火器圖示 (PNG，Android Chrome 與 iOS 皆支援) -->
   <link rel="icon" type="image/png" sizes="512x512" href="https://raw.githubusercontent.com/googlefonts/noto-emoji/main/png/512/emoji_u1f9ef.png">
   <link rel="apple-touch-icon" sizes="512x512" href="https://raw.githubusercontent.com/googlefonts/noto-emoji/main/png/512/emoji_u1f9ef.png">
 
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <style>
-    html, body {
-      margin: 0;
-      padding: 0;
-      width: 100%;
-      height: 100%;
-      overflow: hidden;
-      background-color: #d93025;
+    :root {
+      --primary: #d93025;
+      --primary-dark: #b31412;
+      --accent: #1a73e8;
+      --success: #188038;
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --text: #202124;
+      --muted: #5f6368;
+      --border: #dadce0;
     }
-    iframe {
-      width: 100%;
-      height: 100%;
+    * { box-sizing: border-box; font-family: "Microsoft JhengHei", "PingFang TC", sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding-bottom: 40px; }
+
+    .header {
+      background: linear-gradient(135deg, #d93025, #ea4335);
+      color: #fff;
+      padding: 14px 16px;
+      text-align: center;
+      font-size: 1.15rem;
+      font-weight: 700;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+    }
+    .tabs {
+      display: flex;
+      background: #fff;
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .tab-btn {
+      flex: 1;
+      padding: 12px 8px;
       border: none;
-      display: block;
+      background: none;
+      font-size: 0.98rem;
+      font-weight: 700;
+      color: var(--muted);
+      cursor: pointer;
+      border-bottom: 3px solid transparent;
+    }
+    .tab-btn.active { color: var(--primary); border-bottom-color: var(--primary); background: #fff5f5; }
+
+    .container { max-width: 760px; margin: 14px auto; padding: 0 12px; }
+    .card {
+      background: var(--card);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 14px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+    }
+    .card-title { font-size: 1rem; font-weight: 700; margin: 0 0 12px 0; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; }
+
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+    .form-row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+    .form-group { margin-bottom: 10px; }
+    label { display: block; font-size: 0.85rem; font-weight: 700; color: var(--muted); margin-bottom: 4px; }
+    input, select {
+      width: 100%;
+      padding: 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.95rem;
+      background: #fff;
+    }
+    input:focus, select:focus { outline: none; border-color: var(--accent); }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 11px 16px; border: none; border-radius: 8px;
+      font-size: 0.95rem; font-weight: 700; cursor: pointer; width: 100%;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-blue { background: var(--accent); color: #fff; }
+    .btn-green { background: var(--success); color: #fff; }
+    .btn-outline { background: #fff; color: var(--text); border: 1px solid var(--border); }
+    .btn-sm { padding: 7px 12px; font-size: 0.85rem; width: auto; }
+
+    #reader { width: 100%; border-radius: 10px; overflow: hidden; background: #000; min-height: 240px; }
+    .scanner-controls { display: flex; gap: 8px; margin-top: 10px; }
+
+    .badge { display: inline-block; padding: 3px 10px; border-radius: 20px; font-size: 0.8rem; font-weight: 700; }
+    .badge-ok { background: #e6f4ea; color: #137333; }
+    .badge-warn { background: #fce8e6; color: #c5221f; }
+
+    /* 彈出月檢視窗 */
+    .modal-overlay {
+      display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6);
+      z-index: 100; align-items: center; justify-content: center; padding: 14px;
+    }
+    .modal-overlay.show { display: flex; }
+    .modal {
+      background: #fff; width: 100%; max-width: 440px; border-radius: 14px;
+      padding: 18px; max-height: 92vh; overflow-y: auto;
+      box-shadow: 0 8px 28px rgba(0,0,0,0.25);
+    }
+    .info-box {
+      background: #f8f9fa; border-left: 4px solid var(--primary);
+      padding: 10px 12px; border-radius: 6px; margin-bottom: 12px; font-size: 0.9rem; line-height: 1.5;
+    }
+    .status-options { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+    .status-opt {
+      border: 2px solid var(--border); border-radius: 8px; padding: 10px 8px;
+      text-align: center; font-weight: 700; font-size: 0.9rem; cursor: pointer;
+    }
+    .status-opt.selected { border-color: var(--success); background: #e6f4ea; color: #137333; }
+    .status-opt.selected.abnormal { border-color: var(--primary); background: #fce8e6; color: #c5221f; }
+
+    /* QR Code 貼紙排版網格 */
+    .qr-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 12px;
+      margin-top: 12px;
+    }
+    .qr-label {
+      border: 1px dashed #666;
+      border-radius: 6px;
+      padding: 10px 8px;
+      text-align: center;
+      background: #fff;
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+    .qr-label .qr-title { font-size: 0.72rem; font-weight: 700; color: #d93025; }
+    .qr-label .qr-img { display: flex; justify-content: center; margin: 6px 0; }
+    .qr-label .qr-id { font-size: 1.1rem; font-weight: 900; letter-spacing: 0.5px; color: #000; }
+    .qr-label .qr-meta { font-size: 0.76rem; color: #444; margin-top: 2px; min-height: 1em; }
+
+    .recent-list { font-size: 0.88rem; max-height: 220px; overflow-y: auto; }
+    .recent-item { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #eee; }
+    .hint { font-size: 0.82rem; color: var(--muted); margin: -6px 0 10px 0; }
+
+    .hidden { display: none !important; }
+    .toast {
+      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+      background: #202124; color: #fff; padding: 10px 18px; border-radius: 24px;
+      font-size: 0.9rem; z-index: 200; display: none; box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+    }
+
+    @media print {
+      body { background: #fff; padding: 0; }
+      .no-print { display: none !important; }
+      .container { max-width: 100%; margin: 0; padding: 0; }
+      .card { box-shadow: none; padding: 0; margin: 0; }
+      .qr-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+      .qr-label { border: 1px solid #888; padding: 8px 4px; }
     }
   </style>
 </head>
 <body>
-  <!-- 請將下方 src 換成你剛才部署好的 Google Apps Script 網頁應用程式網址 -->
-  <iframe
-    src="https://script.google.com/macros/s/AKfycbwjB_PHVQ9-5lggaewxHA0z4Fi0tsNNt1obhjzFyTra2wId45H6ng53LdxwF2XUW7kCxQ/exec"
-    allow="camera *; microphone *; geolocation *; fullscreen *"
-    allowfullscreen>
-  </iframe>
+
+  <div class="header no-print">🧯 滅火器 QR 巡檢與標籤管理</div>
+
+  <div class="tabs no-print">
+    <button class="tab-btn active" onclick="switchTab('scan')">📷 掃碼月檢</button>
+    <button class="tab-btn" onclick="switchTab('manage')">🏷️ 產生與列印 QR 碼</button>
+  </div>
+
+  <div class="container">
+    <!-- ================= 分頁一：掃碼月檢 ================= -->
+    <div id="tab-scan" class="no-print">
+      <div class="card">
+        <div class="card-title">
+          <span>1. 操作授權碼</span>
+          <span id="totalBadge" class="badge badge-ok">連線載入中...</span>
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <input type="password" id="authCode" placeholder="輸入授權碼（輸入一次即自動記憶）" onchange="saveAuth()">
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">2. 掃描滅火器 QR Code</div>
+        <div id="reader"></div>
+        <div class="scanner-controls">
+          <button class="btn btn-primary" id="btnStartScan" onclick="startScanner()">📷 開啟相機掃描</button>
+          <button class="btn btn-outline hidden" id="btnStopScan" onclick="stopScanner()">⏹ 停止相機</button>
+        </div>
+        <div style="margin-top:12px; display:flex; gap:8px;">
+          <select id="manualSelect" style="flex:1;"></select>
+          <button class="btn btn-blue btn-sm" onclick="openManualInspect()">手動檢查</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">本次已掃描紀錄 (<span id="sessionCount">0</span>)</div>
+        <div id="recentList" class="recent-list">
+          <div style="color:var(--muted); text-align:center; padding:12px;">尚未掃描任何滅火器</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= 分頁二：產生與列印 QR 碼 ================= -->
+    <div id="tab-manage" class="hidden">
+
+      <div class="card no-print">
+        <div class="card-title">⚡ 快速批次產生 QR 貼紙（僅產生列印，不動試算表）</div>
+        <div class="hint">適合年底先印好 MIC-001～MIC-046 貼紙備用，不影響 12 月原試算表檢點。</div>
+        <div class="form-row-3">
+          <div>
+            <label>編號前綴</label>
+            <input type="text" id="quickPrefix" value="MIC-">
+          </div>
+          <div>
+            <label>起始號碼</label>
+            <input type="number" id="quickStart" value="1" min="1">
+          </div>
+          <div>
+            <label>結束號碼</label>
+            <input type="number" id="quickEnd" value="46" min="1">
+          </div>
+        </div>
+        <button class="btn btn-blue" onclick="generateQuickBatch()">🏷️ 一鍵產生列印預覽</button>
+      </div>
+
+      <div class="card no-print">
+        <div class="card-title">➕ 正式新增滅火器至試算表（自動順編＋產生貼紙）</div>
+        <div class="form-row">
+          <div>
+            <label>編號前綴</label>
+            <input type="text" id="newPrefix" value="MIC-">
+          </div>
+          <div>
+            <label>起始流水號（自動偵測）</label>
+            <input type="number" id="newStartNum" value="1" min="1">
+          </div>
+        </div>
+        <div class="form-row-3">
+          <div>
+            <label>滅火器類型</label>
+            <select id="newType">
+              <option value="乾粉滅火器 (ABC)">乾粉滅火器 (ABC)</option>
+              <option value="二氧化碳滅火器 (CO2)">二氧化碳滅火器 (CO2)</option>
+              <option value="強化液滅火器">強化液滅火器</option>
+              <option value="潔淨氣體滅火器">潔淨氣體滅火器</option>
+            </select>
+          </div>
+          <div>
+            <label>容量／重量</label>
+            <select id="newCapacity">
+              <option value="10P">10P</option>
+              <option value="20P">20P</option>
+              <option value="5型">5型</option>
+              <option value="10型">10型</option>
+              <option value="4.5kg">4.5kg</option>
+            </select>
+          </div>
+          <div>
+            <label>新增支數</label>
+            <input type="number" id="newCount" value="1" min="1" max="100">
+          </div>
+        </div>
+        <button class="btn btn-green" id="btnAdd" onclick="handleAddExtinguishers()">✨ 寫入總表並產生 QR 貼紙</button>
+      </div>
+
+      <div class="card no-print">
+        <div class="card-title">🔄 補印既有滅火器 QR 貼紙</div>
+        <div style="display:flex; gap:8px;">
+          <select id="reprintSelect" style="flex:1;"></select>
+          <button class="btn btn-outline btn-sm" onclick="addReprintItem()">加入列印</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title no-print">
+          <span>🖨️ QR Code 貼紙列印區 (<span id="printCount">0</span> 張)</span>
+          <div style="display:flex; gap:6px;">
+            <button class="btn btn-outline btn-sm" onclick="clearPrintQueue()">清空</button>
+            <button class="btn btn-primary btn-sm" onclick="window.print()">🖨️ 直接列印 / 存 PDF</button>
+          </div>
+        </div>
+        <div id="qrGrid" class="qr-grid">
+          <div class="no-print" style="color:var(--muted); grid-column:1/-1; text-align:center; padding:16px;">
+            點選上方「一鍵產生列印預覽」或「寫入總表」後，QR 貼紙會自動排在這裡
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 彈出視窗：檢查選項確認 ================= -->
+  <div id="inspectModal" class="modal-overlay no-print">
+    <div class="modal">
+      <div class="card-title" style="margin-bottom:8px;">
+        <span>🔍 滅火器月檢確認</span>
+        <span id="modalIdBadge" class="badge badge-ok" style="font-size:0.95rem;"></span>
+      </div>
+      <div class="info-box" id="modalInfo"></div>
+
+      <div class="form-group">
+        <label>滅火器外觀及壓力指示是否正常？</label>
+        <div class="status-options">
+          <div class="status-opt selected" data-val="壓力正常" onclick="selectStatus(this, false)">✅ 壓力正常</div>
+          <div class="status-opt" data-val="壓力不足(偏低)" onclick="selectStatus(this, true)">⚠️ 壓力不足</div>
+          <div class="status-opt" data-val="壓力過高" onclick="selectStatus(this, true)">⚠️ 壓力過高</div>
+          <div class="status-opt" data-val="外觀鏽蝕/破損" onclick="selectStatus(this, true)">⚠️ 外觀異常</div>
+          <div class="status-opt" data-val="插銷/皮管異常" onclick="selectStatus(this, true)">⚠️ 插銷/皮管</div>
+          <div class="status-opt" data-val="其他異常" onclick="selectStatus(this, true)">❗ 其他異常</div>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>異常說明／備註（正常可留空）</label>
+        <input type="text" id="modalRemark" placeholder="例如：需安排換藥或補插銷">
+      </div>
+
+      <div style="display:flex; gap:8px; margin-top:14px;">
+        <button class="btn btn-outline" onclick="closeModal()">取消</button>
+        <button class="btn btn-green" id="btnSubmitInspect" onclick="confirmSubmitInspect()">💾 確認送出存檔</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    // 已填入你的 Google Apps Script API 網址
+    const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbwjB_PHVQ9-5lggaewxHA0z4Fi0tsNNt1obhjzFyTra2wId45H6ng53LdxwF2XUW7kCxQ/exec';
+
+    let masterMap = {};
+    let masterList = [];
+    let html5QrCode = null;
+    let isScanning = false;
+    let isModalOpen = false;
+    let currentItem = null;
+    let selectedStatus = '壓力正常';
+    let sessionLogs = [];
+    let printQueue = [];
+
+    window.onload = function() {
+      const savedAuth = localStorage.getItem('fe_auth_code');
+      if (savedAuth) document.getElementById('authCode').value = savedAuth;
+      loadData();
+    };
+
+    function saveAuth() {
+      localStorage.setItem('fe_auth_code', document.getElementById('authCode').value.trim());
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.innerText = msg;
+      t.style.display = 'block';
+      setTimeout(() => { t.style.display = 'none'; }, 2800);
+    }
+
+    function switchTab(tab) {
+      document.querySelectorAll('.tab-btn').forEach((b, idx) => {
+        b.classList.toggle('active', (tab === 'scan' && idx === 0) || (tab === 'manage' && idx === 1));
+      });
+      document.getElementById('tab-scan').classList.toggle('hidden', tab !== 'scan');
+      document.getElementById('tab-manage').classList.toggle('hidden', tab !== 'manage');
+      if (tab !== 'scan' && isScanning) stopScanner();
+    }
+
+    // ================= API 連線 =================
+    async function loadData() {
+      try {
+        const resp = await fetch(GAS_API_URL);
+        const res = await resp.json();
+        if (!res.ok) throw new Error(res.message || '讀取失敗');
+
+        masterList = res.extinguishers || [];
+        masterMap = {};
+        masterList.forEach(item => { masterMap[item.id.toUpperCase()] = item; });
+
+        document.getElementById('totalBadge').innerText = `使用中 ${masterList.length} 支`;
+        document.getElementById('newStartNum').value = res.nextSerial || 1;
+
+        const optHtml = '<option value="">-- 選擇滅火器編號 --</option>' +
+          masterList.map(i => `<option value="${i.id}">${i.id}｜${i.type} (${i.capacity})</option>`).join('');
+        document.getElementById('manualSelect').innerHTML = optHtml;
+        document.getElementById('reprintSelect').innerHTML = optHtml;
+      } catch (err) {
+        document.getElementById('totalBadge').innerText = '載入失敗';
+        alert('讀取試算表資料失敗：' + err.message);
+      }
+    }
+
+    async function postToGas(payload) {
+      const resp = await fetch(GAS_API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload)
+      });
+      return await resp.json();
+    }
+
+    // ================= 掃碼控制 =================
+    function startScanner() {
+      if (isScanning) return;
+      html5QrCode = new Html5Qrcode("reader");
+      const config = { fps: 10, qrbox: { width: 230, height: 230 } };
+      html5QrCode.start({ facingMode: "environment" }, config, onScanSuccess)
+        .then(() => {
+          isScanning = true;
+          document.getElementById('btnStartScan').classList.add('hidden');
+          document.getElementById('btnStopScan').classList.remove('hidden');
+        })
+        .catch(err => alert('無法開啟相機，請確認已允許 Chrome 使用相機權限：' + err));
+    }
+
+    function stopScanner() {
+      if (!html5QrCode || !isScanning) return;
+      html5QrCode.stop().then(() => {
+        isScanning = false;
+        document.getElementById('btnStartScan').classList.remove('hidden');
+        document.getElementById('btnStopScan').classList.add('hidden');
+      });
+    }
+
+    function onScanSuccess(decodedText) {
+      if (isModalOpen) return;
+      const code = decodedText.trim().toUpperCase();
+      let item = masterMap[code];
+      if (!item) {
+        const foundKey = Object.keys(masterMap).find(k => code.includes(k));
+        if (foundKey) item = masterMap[foundKey];
+      }
+
+      if (!item) {
+        showToast('總表查無此編號：' + decodedText);
+        return;
+      }
+      if (navigator.vibrate) navigator.vibrate(100);
+      openInspectModal(item);
+    }
+
+    function openManualInspect() {
+      const id = document.getElementById('manualSelect').value;
+      if (!id) return showToast('請先選擇一支滅火器');
+      openInspectModal(masterMap[id.toUpperCase()]);
+    }
+
+    // ================= 巡檢確認視窗 =================
+    function openInspectModal(item) {
+      isModalOpen = true;
+      currentItem = item;
+      document.getElementById('modalIdBadge').innerText = item.id;
+      document.getElementById('modalInfo').innerHTML =
+        `<b>類型規格：</b>${item.type} / ${item.capacity}<br>` +
+        `<b>上次檢查：</b>${item.lastCheckDate || '無紀錄'} (${item.lastCheckStatus || '-'})`;
+
+      selectedStatus = '壓力正常';
+      document.querySelectorAll('.status-opt').forEach((el, i) => {
+        el.classList.remove('selected', 'abnormal');
+        if (i === 0) el.classList.add('selected');
+      });
+      document.getElementById('modalRemark').value = '';
+      document.getElementById('inspectModal').classList.add('show');
+    }
+
+    function selectStatus(el, isAbnormal) {
+      document.querySelectorAll('.status-opt').forEach(o => o.classList.remove('selected', 'abnormal'));
+      el.classList.add('selected');
+      if (isAbnormal) el.classList.add('abnormal');
+      selectedStatus = el.getAttribute('data-val');
+    }
+
+    function closeModal() {
+      document.getElementById('inspectModal').classList.remove('show');
+      setTimeout(() => { isModalOpen = false; }, 600);
+    }
+
+    async function confirmSubmitInspect() {
+      const authCode = document.getElementById('authCode').value.trim();
+      if (!authCode) {
+        alert('請先在主畫面輸入「操作授權碼」');
+        return;
+      }
+
+      const btn = document.getElementById('btnSubmitInspect');
+      btn.disabled = true;
+      btn.innerText = '存檔中...';
+
+      const payload = {
+        action: 'submitInspection',
+        authCode: authCode,
+        id: currentItem.id,
+        type: currentItem.type,
+        capacity: currentItem.capacity,
+        location: currentItem.location || '全區通用',
+        checkStatus: selectedStatus,
+        remark: document.getElementById('modalRemark').value.trim()
+      };
+
+      try {
+        const res = await postToGas(payload);
+        btn.disabled = false;
+        btn.innerText = '💾 確認送出存檔';
+        if (!res.ok) {
+          alert(res.message);
+          return;
+        }
+        currentItem.lastCheckDate = res.checkDate;
+        currentItem.lastCheckStatus = res.statusText;
+        sessionLogs.unshift({ id: payload.id, status: res.statusText });
+        renderRecentLogs();
+        showToast(res.message);
+        closeModal();
+      } catch (err) {
+        btn.disabled = false;
+        btn.innerText = '💾 確認送出存檔';
+        alert('存檔失敗：' + err.message);
+      }
+    }
+
+    function renderRecentLogs() {
+      document.getElementById('sessionCount').innerText = sessionLogs.length;
+      document.getElementById('recentList').innerHTML = sessionLogs.map(log => `
+        <div class="recent-item">
+          <div><b>${log.id}</b></div>
+          <span class="badge ${log.status.includes('正常') ? 'badge-ok' : 'badge-warn'}">${log.status}</span>
+        </div>
+      `).join('');
+    }
+
+    // ================= 產生與列印 QR 碼 =================
+    function generateQuickBatch() {
+      const prefix = document.getElementById('quickPrefix').value.trim() || 'MIC-';
+      const start = parseInt(document.getElementById('quickStart').value, 10) || 1;
+      const end = parseInt(document.getElementById('quickEnd').value, 10) || 46;
+      if (end < start || (end - start) > 200) {
+        alert('號碼範圍有誤（單次上限 200 張）');
+        return;
+      }
+      printQueue = [];
+      for (let n = start; n <= end; n++) {
+        printQueue.push({
+          id: prefix + String(n).padStart(3, '0'),
+          type: '',
+          capacity: ''
+        });
+      }
+      renderQrGrid();
+      showToast(`已產生 ${printQueue.length} 張 QR 貼紙，可按「直接列印」`);
+    }
+
+    async function handleAddExtinguishers() {
+      const authCode = document.getElementById('authCode').value.trim();
+      if (!authCode) {
+        alert('請先到「掃碼月檢」分頁輸入操作授權碼！');
+        return;
+      }
+
+      const btn = document.getElementById('btnAdd');
+      btn.disabled = true;
+      btn.innerText = '寫入試算表中...';
+
+      const payload = {
+        action: 'addExtinguishers',
+        authCode: authCode,
+        prefix: document.getElementById('newPrefix').value.trim() || 'MIC-',
+        startNum: document.getElementById('newStartNum').value,
+        type: document.getElementById('newType').value,
+        capacity: document.getElementById('newCapacity').value,
+        count: document.getElementById('newCount').value
+      };
+
+      try {
+        const res = await postToGas(payload);
+        btn.disabled = false;
+        btn.innerText = '✨ 寫入總表並產生 QR 貼紙';
+        if (!res.ok) {
+          alert(res.message);
+          return;
+        }
+        showToast(res.message);
+        res.addedItems.forEach(item => addToPrintQueue(item));
+        loadData();
+      } catch (err) {
+        btn.disabled = false;
+        btn.innerText = '✨ 寫入總表並產生 QR 貼紙';
+        alert('新增失敗：' + err.message);
+      }
+    }
+
+    function addReprintItem() {
+      const id = document.getElementById('reprintSelect').value;
+      if (!id) return showToast('請先選擇要補印的滅火器');
+      addToPrintQueue(masterMap[id.toUpperCase()]);
+    }
+
+    function addToPrintQueue(item) {
+      if (!printQueue.some(x => x.id === item.id)) {
+        printQueue.push(item);
+        renderQrGrid();
+      }
+    }
+
+    function clearPrintQueue() {
+      printQueue = [];
+      renderQrGrid();
+    }
+
+    function renderQrGrid() {
+      const grid = document.getElementById('qrGrid');
+      document.getElementById('printCount').innerText = printQueue.length;
+      if (printQueue.length === 0) {
+        grid.innerHTML = '<div class="no-print" style="color:var(--muted); grid-column:1/-1; text-align:center; padding:16px;">尚未加入列印項目</div>';
+        return;
+      }
+
+      grid.innerHTML = '';
+      printQueue.forEach((item, idx) => {
+        const metaText = (item.type || item.capacity)
+          ? `${(item.type || '').replace('滅火器', '')} ${item.capacity || ''}`.trim()
+          : '滅火器定期檢查';
+        const card = document.createElement('div');
+        card.className = 'qr-label';
+        card.innerHTML = `
+          <div class="qr-title">消防安全設備</div>
+          <div class="qr-img" id="qr-canvas-${idx}"></div>
+          <div class="qr-id">${item.id}</div>
+          <div class="qr-meta">${metaText}</div>
+        `;
+        grid.appendChild(card);
+
+        new QRCode(document.getElementById(`qr-canvas-${idx}`), {
+          text: item.id,
+          width: 110,
+          height: 110,
+          correctLevel: QRCode.CorrectLevel.M
+        });
+      });
+    }
+  </script>
 </body>
 </html>
