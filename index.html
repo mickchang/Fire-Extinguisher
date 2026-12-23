@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>滅火器月檢</title>
+
+  <!-- 設定為全螢幕 App 模式與主題色 -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="滅火器月檢">
+  <meta name="theme-color" content="#d93025">
+
+  <!-- 高解析度滅火器圖示 (PNG，Android Chrome 與 iOS 皆支援) -->
+  <link rel="icon" type="image/png" sizes="512x512" href="https://raw.githubusercontent.com/googlefonts/noto-emoji/main/png/512/emoji_u1f9ef.png">
+  <link rel="apple-touch-icon" sizes="512x512" href="https://raw.githubusercontent.com/googlefonts/noto-emoji/main/png/512/emoji_u1f9ef.png">
+
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #d93025;
+    }
+    iframe {
+      width: 100%;
+      height: 100%;
+      border: none;
+      display: block;
+    }
+  </style>
+</head>
+<body>
+  <!-- 請將下方 src 換成你剛才部署好的 Google Apps Script 網頁應用程式網址 -->
+  <iframe
+    src="https://script.google.com/macros/s/請替換成你的部署ID/exec"
+    allow="camera *; microphone *; geolocation *; fullscreen *"
+    allowfullscreen>
+  </iframe>
+</body>
+</html>
