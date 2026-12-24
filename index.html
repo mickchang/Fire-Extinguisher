@@ -10,7 +10,6 @@
   <meta name="apple-mobile-web-app-title" content="滅火器月檢">
   <meta name="theme-color" content="#d93025">
 
-  <!-- 靜態檔案綁定：Android Chrome 與 iOS 皆可直接讀取 -->
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" type="image/svg+xml" href="./icon.svg">
   <link rel="apple-touch-icon" href="./icon.svg">
@@ -71,6 +70,26 @@
       box-shadow: 0 1px 4px rgba(0,0,0,0.08);
     }
     .card-title { font-size: 1rem; font-weight: 700; margin: 0 0 12px 0; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; }
+
+    /* 當月進度統計方塊 */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+    .stat-box {
+      background: #f8f9fa;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 6px;
+      text-align: center;
+    }
+    .stat-label { font-size: 0.78rem; color: var(--muted); font-weight: 700; margin-bottom: 4px; }
+    .stat-val { font-size: 1.45rem; font-weight: 900; line-height: 1.1; }
+    .stat-total { color: var(--text); }
+    .stat-checked { color: var(--success); }
+    .stat-remain { color: var(--primary); }
+    .stat-remain.done { color: var(--success); }
 
     .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
     .form-row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 10px; }
@@ -180,10 +199,31 @@
   <div class="container">
     <!-- ================= 分頁一：掃碼月檢 ================= -->
     <div id="tab-scan" class="no-print">
+      <!-- 當月進度統計看板 -->
+      <div class="card">
+        <div class="card-title">
+          <span id="monthStatsTitle">📊 本月巡檢進度</span>
+          <span id="totalBadge" class="badge badge-ok">連線載入中...</span>
+        </div>
+        <div class="stats-grid">
+          <div class="stat-box">
+            <div class="stat-label">當月應檢總數</div>
+            <div class="stat-val stat-total" id="statTotal">-</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">實際檢查數量</div>
+            <div class="stat-val stat-checked" id="statChecked">-</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">尚未檢查</div>
+            <div class="stat-val stat-remain" id="statRemain">-</div>
+          </div>
+        </div>
+      </div>
+
       <div class="card">
         <div class="card-title">
           <span>1. 操作授權碼</span>
-          <span id="totalBadge" class="badge badge-ok">連線載入中...</span>
         </div>
         <div class="form-group" style="margin-bottom:0;">
           <input type="password" id="authCode" placeholder="輸入授權碼（輸入一次即自動記憶）" onchange="saveAuth()">
@@ -339,6 +379,7 @@
 
     let masterMap = {};
     let masterList = [];
+    let currentStats = { year: new Date().getFullYear(), month: new Date().getMonth() + 1, total: 0, checked: 0 };
     let html5QrCode = null;
     let isScanning = false;
     let isModalOpen = false;
@@ -373,6 +414,32 @@
       if (tab !== 'scan' && isScanning) stopScanner();
     }
 
+    function renderStatsAndDropdowns() {
+      const total = masterList.length;
+      const checked = masterList.filter(i => i.checkedThisMonth).length;
+      const remain = Math.max(0, total - checked);
+
+      document.getElementById('monthStatsTitle').innerText = `📊 ${currentStats.year}年${currentStats.month}月 巡檢進度`;
+      document.getElementById('totalBadge').innerText = remain === 0 && total > 0 ? '本月已全數完成 🎉' : `尚缺 ${remain} 支`;
+      document.getElementById('totalBadge').className = 'badge ' + (remain === 0 && total > 0 ? 'badge-ok' : 'badge-warn');
+
+      document.getElementById('statTotal').innerText = total;
+      document.getElementById('statChecked').innerText = checked;
+      const remainEl = document.getElementById('statRemain');
+      remainEl.innerText = remain;
+      remainEl.classList.toggle('done', remain === 0 && total > 0);
+
+      // 手動選單：未檢排前面方便抓漏，並標註狀態
+      const sortedForManual = [...masterList].sort((a, b) => Number(a.checkedThisMonth) - Number(b.checkedThisMonth));
+      document.getElementById('manualSelect').innerHTML =
+        '<option value="">-- 選擇滅火器編號（⏳未檢優先） --</option>' +
+        sortedForManual.map(i => `<option value="${i.id}">${i.checkedThisMonth ? '✅' : '⏳'} ${i.id}｜${i.type} (${i.capacity})</option>`).join('');
+
+      document.getElementById('reprintSelect').innerHTML =
+        '<option value="">-- 選擇滅火器編號 --</option>' +
+        masterList.map(i => `<option value="${i.id}">${i.id}｜${i.type} (${i.capacity})</option>`).join('');
+    }
+
     async function loadData() {
       try {
         const resp = await fetch(GAS_API_URL);
@@ -383,13 +450,9 @@
         masterMap = {};
         masterList.forEach(item => { masterMap[item.id.toUpperCase()] = item; });
 
-        document.getElementById('totalBadge').innerText = `使用中 ${masterList.length} 支`;
+        if (res.stats) currentStats = res.stats;
         document.getElementById('newStartNum').value = res.nextSerial || 1;
-
-        const optHtml = '<option value="">-- 選擇滅火器編號 --</option>' +
-          masterList.map(i => `<option value="${i.id}">${i.id}｜${i.type} (${i.capacity})</option>`).join('');
-        document.getElementById('manualSelect').innerHTML = optHtml;
-        document.getElementById('reprintSelect').innerHTML = optHtml;
+        renderStatsAndDropdowns();
       } catch (err) {
         document.getElementById('totalBadge').innerText = '連線失敗';
         console.error(err);
@@ -415,7 +478,6 @@
         try {
           await html5QrCode.start({ facingMode: "environment" }, config, onScanSuccess);
         } catch (e1) {
-          // 備援：改讀相機清單抓取後鏡頭（相容多鏡頭 Android 手機）
           const cameras = await Html5Qrcode.getCameras();
           if (!cameras || cameras.length === 0) throw e1;
           const backCam = cameras.find(c => /back|rear|環境|後/i.test(c.label)) || cameras[cameras.length - 1];
@@ -467,6 +529,7 @@
       document.getElementById('modalIdBadge').innerText = item.id;
       document.getElementById('modalInfo').innerHTML =
         `<b>類型規格：</b>${item.type} / ${item.capacity}<br>` +
+        `<b>本月狀態：</b>${item.checkedThisMonth ? '✅ 本月已檢查過' : '⏳ 本月尚未檢查'}<br>` +
         `<b>上次檢查：</b>${item.lastCheckDate || '無紀錄'} (${item.lastCheckStatus || '-'})`;
 
       selectedStatus = '壓力正常';
@@ -522,6 +585,9 @@
         }
         currentItem.lastCheckDate = res.checkDate;
         currentItem.lastCheckStatus = res.statusText;
+        currentItem.checkedThisMonth = true;
+        renderStatsAndDropdowns();
+
         sessionLogs.unshift({ id: payload.id, status: res.statusText });
         renderRecentLogs();
         showToast(res.message);
