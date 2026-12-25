@@ -23,6 +23,7 @@
       --accent: #1a73e8;
       --success: #188038;
       --purple: #673ab7;
+      --warn: #f9ab00;
       --bg: #f4f6f9;
       --card: #ffffff;
       --text: #202124;
@@ -132,6 +133,8 @@
     .btn-blue { background: var(--accent); color: #fff; }
     .btn-green { background: var(--success); color: #fff; }
     .btn-purple { background: var(--purple); color: #fff; }
+    .btn-torch { background: #3c4043; color: #fff; }
+    .btn-torch.on { background: var(--warn); color: #202124; }
     .btn-outline { background: #fff; color: var(--text); border: 1px solid var(--border); }
     .btn-sm { padding: 7px 12px; font-size: 0.85rem; width: auto; }
 
@@ -253,6 +256,7 @@
         <div id="reader"></div>
         <div class="scanner-controls">
           <button class="btn btn-primary" id="btnStartScan" onclick="startScanner()">📷 開啟相機掃描</button>
+          <button class="btn btn-torch hidden" id="btnTorch" onclick="toggleTorch()">🔦 開啟手電筒</button>
           <button class="btn btn-outline hidden" id="btnStopScan" onclick="stopScanner()">⏹ 停止相機</button>
         </div>
         <div style="margin-top:12px; display:flex; gap:8px;">
@@ -272,7 +276,6 @@
     <!-- ================= 分頁二：產生與列印 QR 碼 ================= -->
     <div id="tab-manage" class="hidden">
 
-      <!-- 新功能：直接讀取現有 46 支規格轉換成新流水號 QR 貼紙 -->
       <div class="card no-print">
         <div class="card-title">🔄 依現有滅火器規格一鍵產出流水號貼紙（含種類與磅數）</div>
         <div class="hint">直接帶入試算表目前使用中滅火器的「種類、容量／磅數」自動轉成新流水號 QR 貼紙，貼標時免再逐支核對舊規格（僅產生列印，不動試算表）。</div>
@@ -430,6 +433,7 @@
     let currentStats = { year: new Date().getFullYear(), month: new Date().getMonth() + 1, total: 0, checked: 0 };
     let html5QrCode = null;
     let isScanning = false;
+    let isTorchOn = false;
     let isModalOpen = false;
     let currentItem = null;
     let selectedStatus = '壓力正常';
@@ -477,10 +481,8 @@
       remainEl.innerText = remain;
       remainEl.classList.toggle('done', remain === 0 && total > 0);
 
-      // 更新一鍵轉換按鈕文字顯示實際支數
       document.getElementById('btnConvertExisting').innerText = `🔄 依現有 ${total} 支規格一鍵產生 MIC 貼紙`;
 
-      // 手動選單：未檢排前面方便抓漏
       const sortedForManual = [...masterList].sort((a, b) => Number(a.checkedThisMonth) - Number(b.checkedThisMonth));
       document.getElementById('manualSelect').innerHTML =
         '<option value="">-- 選擇滅火器編號（⏳未檢優先） --</option>' +
@@ -519,6 +521,41 @@
       return await resp.json();
     }
 
+    function updateTorchBtn() {
+      const btn = document.getElementById('btnTorch');
+      btn.classList.toggle('on', isTorchOn);
+      btn.innerText = isTorchOn ? '💡 關閉手電筒' : '🔦 開啟手電筒';
+    }
+
+    async function toggleTorch() {
+      if (!html5QrCode || !isScanning) return;
+      const nextState = !isTorchOn;
+      try {
+        await html5QrCode.applyVideoConstraints({
+          torch: nextState,
+          advanced: [{ torch: nextState }]
+        });
+        isTorchOn = nextState;
+        updateTorchBtn();
+        return;
+      } catch (e1) {
+        // 備援：直接存取底層 video track 控制手電筒
+        try {
+          const video = document.querySelector('#reader video');
+          if (video && video.srcObject) {
+            const track = video.srcObject.getVideoTracks()[0];
+            if (track && track.applyConstraints) {
+              await track.applyConstraints({ advanced: [{ torch: nextState }] });
+              isTorchOn = nextState;
+              updateTorchBtn();
+              return;
+            }
+          }
+        } catch (e2) {}
+      }
+      showToast('此鏡頭或瀏覽器不支援網頁手電筒');
+    }
+
     async function startScanner() {
       if (isScanning) return;
       try {
@@ -535,7 +572,10 @@
           await html5QrCode.start(backCam.id, config, onScanSuccess);
         }
         isScanning = true;
+        isTorchOn = false;
+        updateTorchBtn();
         document.getElementById('btnStartScan').classList.add('hidden');
+        document.getElementById('btnTorch').classList.remove('hidden');
         document.getElementById('btnStopScan').classList.remove('hidden');
       } catch (err) {
         alert('相機開啟失敗：\n' + err + '\n\n請點 Chrome 網址列左邊的設定圖示 → 權限 → 確認「相機」已開啟後重整頁面。');
@@ -546,7 +586,10 @@
       if (!html5QrCode || !isScanning) return;
       html5QrCode.stop().then(() => {
         isScanning = false;
+        isTorchOn = false;
+        updateTorchBtn();
         document.getElementById('btnStartScan').classList.remove('hidden');
+        document.getElementById('btnTorch').classList.add('hidden');
         document.getElementById('btnStopScan').classList.add('hidden');
       });
     }
@@ -660,7 +703,6 @@
       `).join('');
     }
 
-    // ================= 依現有使用中滅火器規格一鍵產出 MIC 流水號貼紙 =================
     function generateFromExisting() {
       if (!masterList || masterList.length === 0) {
         alert('尚未載入現有滅火器清單，請稍候或重新整理頁面。');
