@@ -22,6 +22,7 @@
       --primary-dark: #b31412;
       --accent: #1a73e8;
       --success: #188038;
+      --purple: #673ab7;
       --bg: #f4f6f9;
       --card: #ffffff;
       --text: #202124;
@@ -105,6 +106,22 @@
     }
     input:focus, select:focus { outline: none; border-color: var(--accent); }
 
+    .check-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 8px 0 12px 0;
+      font-size: 0.9rem;
+      color: var(--text);
+      cursor: pointer;
+    }
+    .check-row input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      margin: 0;
+      cursor: pointer;
+    }
+
     .btn {
       display: inline-flex; align-items: center; justify-content: center; gap: 6px;
       padding: 11px 16px; border: none; border-radius: 8px;
@@ -114,6 +131,7 @@
     .btn-primary:hover { background: var(--primary-dark); }
     .btn-blue { background: var(--accent); color: #fff; }
     .btn-green { background: var(--success); color: #fff; }
+    .btn-purple { background: var(--purple); color: #fff; }
     .btn-outline { background: #fff; color: var(--text); border: 1px solid var(--border); }
     .btn-sm { padding: 7px 12px; font-size: 0.85rem; width: auto; }
 
@@ -164,11 +182,12 @@
     .qr-label .qr-title { font-size: 0.72rem; font-weight: 700; color: #d93025; }
     .qr-label .qr-img { display: flex; justify-content: center; margin: 6px 0; }
     .qr-label .qr-id { font-size: 1.1rem; font-weight: 900; letter-spacing: 0.5px; color: #000; }
-    .qr-label .qr-meta { font-size: 0.76rem; color: #444; margin-top: 2px; min-height: 1em; }
+    .qr-label .qr-meta { font-size: 0.78rem; font-weight: 700; color: #222; margin-top: 2px; min-height: 1em; }
+    .qr-label .qr-old { font-size: 0.68rem; color: #666; margin-top: 2px; }
 
     .recent-list { font-size: 0.88rem; max-height: 220px; overflow-y: auto; }
     .recent-item { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #eee; }
-    .hint { font-size: 0.82rem; color: var(--muted); margin: -6px 0 10px 0; }
+    .hint { font-size: 0.82rem; color: var(--muted); margin: -6px 0 10px 0; line-height: 1.45; }
 
     .hidden { display: none !important; }
     .toast {
@@ -199,7 +218,6 @@
   <div class="container">
     <!-- ================= 分頁一：掃碼月檢 ================= -->
     <div id="tab-scan" class="no-print">
-      <!-- 當月進度統計看板 -->
       <div class="card">
         <div class="card-title">
           <span id="monthStatsTitle">📊 本月巡檢進度</span>
@@ -254,9 +272,37 @@
     <!-- ================= 分頁二：產生與列印 QR 碼 ================= -->
     <div id="tab-manage" class="hidden">
 
+      <!-- 新功能：直接讀取現有 46 支規格轉換成新流水號 QR 貼紙 -->
       <div class="card no-print">
-        <div class="card-title">⚡ 快速批次產生 QR 貼紙（僅產生列印，不動試算表）</div>
-        <div class="hint">適合年底先印好 MIC-001～MIC-046 貼紙備用，不影響 12 月原試算表檢點。</div>
+        <div class="card-title">🔄 依現有滅火器規格一鍵產出流水號貼紙（含種類與磅數）</div>
+        <div class="hint">直接帶入試算表目前使用中滅火器的「種類、容量／磅數」自動轉成新流水號 QR 貼紙，貼標時免再逐支核對舊規格（僅產生列印，不動試算表）。</div>
+        <div class="form-row-3">
+          <div>
+            <label>新編號前綴</label>
+            <input type="text" id="convPrefix" value="MIC-">
+          </div>
+          <div>
+            <label>起始號碼</label>
+            <input type="number" id="convStart" value="1" min="1">
+          </div>
+          <div>
+            <label>編號排序方式</label>
+            <select id="convSort">
+              <option value="sheet">依原表順序 (樓層)</option>
+              <option value="spec">依種類＋磅數分組</option>
+            </select>
+          </div>
+        </div>
+        <label class="check-row">
+          <input type="checkbox" id="convShowOld" checked>
+          <span>貼紙下方加印「原編號與位置」（方便現場換貼核對）</span>
+        </label>
+        <button class="btn btn-purple" id="btnConvertExisting" onclick="generateFromExisting()">🔄 依現有使用中清單產生 MIC 貼紙</button>
+      </div>
+
+      <div class="card no-print">
+        <div class="card-title">⚡ 快速批次產生空白規格 QR 貼紙（僅列印，不動試算表）</div>
+        <div class="hint">不帶入規格磅數，純粹產生指定區間的流水號 QR 貼紙。</div>
         <div class="form-row-3">
           <div>
             <label>編號前綴</label>
@@ -290,6 +336,7 @@
           <div>
             <label>滅火器類型</label>
             <select id="newType">
+              <option value="">（空白）</option>
               <option value="乾粉滅火器 (ABC)">乾粉滅火器 (ABC)</option>
               <option value="二氧化碳滅火器 (CO2)">二氧化碳滅火器 (CO2)</option>
               <option value="強化液滅火器">強化液滅火器</option>
@@ -299,6 +346,7 @@
           <div>
             <label>容量／重量</label>
             <select id="newCapacity">
+              <option value="">（空白）</option>
               <option value="10P">10P</option>
               <option value="20P">20P</option>
               <option value="5型">5型</option>
@@ -322,7 +370,7 @@
         </div>
       </div>
 
-      <div class="card">
+      <div class="card" id="qrPrintCard">
         <div class="card-title no-print">
           <span>🖨️ QR Code 貼紙列印區 (<span id="printCount">0</span> 張)</span>
           <div style="display:flex; gap:6px;">
@@ -332,7 +380,7 @@
         </div>
         <div id="qrGrid" class="qr-grid">
           <div class="no-print" style="color:var(--muted); grid-column:1/-1; text-align:center; padding:16px;">
-            點選上方「一鍵產生列印預覽」或「寫入總表」後，QR 貼紙會自動排在這裡
+            點選上方任一產生按鈕後，QR 貼紙會自動排在這裡
           </div>
         </div>
       </div>
@@ -429,7 +477,10 @@
       remainEl.innerText = remain;
       remainEl.classList.toggle('done', remain === 0 && total > 0);
 
-      // 手動選單：未檢排前面方便抓漏，並標註狀態
+      // 更新一鍵轉換按鈕文字顯示實際支數
+      document.getElementById('btnConvertExisting').innerText = `🔄 依現有 ${total} 支規格一鍵產生 MIC 貼紙`;
+
+      // 手動選單：未檢排前面方便抓漏
       const sortedForManual = [...masterList].sort((a, b) => Number(a.checkedThisMonth) - Number(b.checkedThisMonth));
       document.getElementById('manualSelect').innerHTML =
         '<option value="">-- 選擇滅火器編號（⏳未檢優先） --</option>' +
@@ -528,7 +579,7 @@
       currentItem = item;
       document.getElementById('modalIdBadge').innerText = item.id;
       document.getElementById('modalInfo').innerHTML =
-        `<b>類型規格：</b>${item.type} / ${item.capacity}<br>` +
+        `<b>類型規格：</b>${item.type || '未指定'} / ${item.capacity || '未指定'}<br>` +
         `<b>本月狀態：</b>${item.checkedThisMonth ? '✅ 本月已檢查過' : '⏳ 本月尚未檢查'}<br>` +
         `<b>上次檢查：</b>${item.lastCheckDate || '無紀錄'} (${item.lastCheckStatus || '-'})`;
 
@@ -609,6 +660,40 @@
       `).join('');
     }
 
+    // ================= 依現有使用中滅火器規格一鍵產出 MIC 流水號貼紙 =================
+    function generateFromExisting() {
+      if (!masterList || masterList.length === 0) {
+        alert('尚未載入現有滅火器清單，請稍候或重新整理頁面。');
+        return;
+      }
+      const prefix = document.getElementById('convPrefix').value.trim() || 'MIC-';
+      const start = parseInt(document.getElementById('convStart').value, 10) || 1;
+      const sortMode = document.getElementById('convSort').value;
+      const showOld = document.getElementById('convShowOld').checked;
+
+      let source = [...masterList];
+      if (sortMode === 'spec') {
+        source.sort((a, b) => {
+          const t = (a.type || '').localeCompare(b.type || '', 'zh-Hant');
+          if (t !== 0) return t;
+          const c = (a.capacity || '').localeCompare(b.capacity || '', 'zh-Hant');
+          if (c !== 0) return c;
+          return (a.id || '').localeCompare(b.id || '');
+        });
+      }
+
+      printQueue = source.map((item, idx) => ({
+        id: prefix + String(start + idx).padStart(3, '0'),
+        type: item.type || '',
+        capacity: item.capacity || '',
+        oldRef: showOld ? `原:${item.id}${item.location ? ' (' + item.location + ')' : ''}` : ''
+      }));
+
+      renderQrGrid();
+      showToast(`已依現有 ${printQueue.length} 支規格產出新流水號貼紙！`);
+      document.getElementById('qrPrintCard').scrollIntoView({ behavior: 'smooth' });
+    }
+
     function generateQuickBatch() {
       const prefix = document.getElementById('quickPrefix').value.trim() || 'MIC-';
       const start = parseInt(document.getElementById('quickStart').value, 10) || 1;
@@ -622,11 +707,13 @@
         printQueue.push({
           id: prefix + String(n).padStart(3, '0'),
           type: '',
-          capacity: ''
+          capacity: '',
+          oldRef: ''
         });
       }
       renderQrGrid();
       showToast(`已產生 ${printQueue.length} 張 QR 貼紙，可按「直接列印」`);
+      document.getElementById('qrPrintCard').scrollIntoView({ behavior: 'smooth' });
     }
 
     async function handleAddExtinguishers() {
@@ -696,9 +783,11 @@
 
       grid.innerHTML = '';
       printQueue.forEach((item, idx) => {
-        const metaText = (item.type || item.capacity)
-          ? `${(item.type || '').replace('滅火器', '')} ${item.capacity || ''}`.trim()
-          : '滅火器定期檢查';
+        const cleanType = (item.type || '').replace('滅火器', '').trim();
+        const metaParts = [cleanType, item.capacity || ''].filter(Boolean);
+        const metaText = metaParts.length > 0 ? metaParts.join('｜') : '滅火器定期檢查';
+        const oldHtml = item.oldRef ? `<div class="qr-old">${item.oldRef}</div>` : '';
+
         const card = document.createElement('div');
         card.className = 'qr-label';
         card.innerHTML = `
@@ -706,6 +795,7 @@
           <div class="qr-img" id="qr-canvas-${idx}"></div>
           <div class="qr-id">${item.id}</div>
           <div class="qr-meta">${metaText}</div>
+          ${oldHtml}
         `;
         grid.appendChild(card);
 
